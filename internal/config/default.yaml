@@ -71,6 +71,8 @@ keys:
     less: [h, left, "-"]
     rotate: t
     place: p
+    mirror: m
+    unmirror: u
     sync: a
     config: c
     info: i

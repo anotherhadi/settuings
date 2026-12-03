@@ -67,3 +67,22 @@ func TestApplyRejectsOddNames(t *testing.T) {
 		}
 	}
 }
+
+func TestParseMirror(t *testing.T) {
+	m, ok := parseMirror(append([]string{"/nix/store/x/bin/wl-mirror"}, mirrorArgs("eDP-1", "DP-9")...))
+	if !ok || m.Source != "eDP-1" || m.Target != "DP-9" {
+		t.Errorf("parseMirror = %+v, %v", m, ok)
+	}
+	for _, args := range [][]string{nil, {"vim", "a"}, {"wl-mirror", "eDP-1"}, {"wl-mirror", "-F"}} {
+		if _, ok := parseMirror(args); ok {
+			t.Errorf("parseMirror(%q) accepted", args)
+		}
+	}
+}
+
+func TestStartMirrorRejects(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if err := StartMirror("a", "b"); err != ErrNoMirrorTool {
+		t.Errorf("without wl-mirror: %v", err)
+	}
+}

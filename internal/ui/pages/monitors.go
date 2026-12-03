@@ -22,9 +22,10 @@ import (
 const revertAfter = 10
 
 type monData struct {
-	err    error
-	outs   []monitor.Output
-	lights []brightness.Device
+	err     error
+	outs    []monitor.Output
+	lights  []brightness.Device
+	mirrors []monitor.Mirror
 }
 
 type monMsg monData
@@ -162,6 +163,9 @@ func (p *Monitors) rebuild() {
 		if !o.Active {
 			note = theme.Subtle().Render("off")
 		}
+		if src, ok := p.mirrorOf(o.Name); ok && o.Active {
+			note = theme.Subtle().Render("mirrors " + src)
+		}
 		items = append(items, Item{Key: "out:" + o.Name, Icon: icon("\U000f0379", ""), Label: o.Name + "  " + o.Label(), Note: note, Dim: !o.Active, Data: o})
 	}
 	if len(p.d.lights) > 0 {
@@ -188,6 +192,68 @@ func (p *Monitors) light() (brightness.Device, bool) {
 	d, ok := p.selected()
 	l, isLight := d.(brightness.Device)
 	return l, ok && isLight
+}
+
+func (p *Monitors) mirrorOf(target string) (string, bool) {
+	for _, m := range p.d.mirrors {
+		if m.Target == target {
+			return m.Source, true
+		}
+	}
+	return "", false
+}
+
+// mirrored lists the mirrors that show o or are shown on o.
+func (p *Monitors) mirrored(o monitor.Output) []monitor.Mirror {
+	var ms []monitor.Mirror
+	for _, m := range p.d.mirrors {
+		if m.Source == o.Name || m.Target == o.Name {
+			ms = append(ms, m)
+		}
+	}
+	return ms
+}
+
+func (p *Monitors) mirror() tea.Cmd {
+	o, ok := p.output()
+	if !ok || !o.Active {
+		return nil
+	}
+	var targets []string
+	for _, t := range p.d.outs {
+		if t.Active && t.Name != o.Name {
+			targets = append(targets, t.Name)
+		}
+	}
+	if len(targets) == 0 {
+		return notify.Warning("No other display to mirror on")
+	}
+	opts := make([]string, len(targets))
+	for i, t := range targets {
+		opts[i] = "Show on " + t
+		if src, ok := p.mirrorOf(t); ok {
+			opts[i] += "  (now " + src + ")"
+		}
+	}
+	return overlay.Open(newChoice("Mirror · "+o.Name, opts, 0, func(i int) tea.Cmd {
+		return p.do(act("monitors", o.Name+" mirrored on "+targets[i], func() error { return monitor.StartMirror(o.Name, targets[i]) }))
+	}))
+}
+
+func (p *Monitors) unmirror() tea.Cmd {
+	o, ok := p.output()
+	if !ok {
+		return nil
+	}
+	ms := p.mirrored(o)
+	return p.do(act("monitors", "Mirroring stopped", func() error {
+		for _, m := range ms {
+			if err := monitor.StopMirror(m.Target); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
 }
 
 func (p *Monitors) activeCount() int {
@@ -339,6 +405,13 @@ func (p *Monitors) Commands() []commands.Command {
 		{ID: "monitors.less", Title: "Scale or brightness down", When: func() bool { _, l := p.light(); return active() || l }, Run: func() tea.Cmd { return p.adjust(-1) }},
 		{ID: "monitors.rotate", Title: "Rotate the display", Help: "rotate", When: active, Run: p.rotate},
 		{ID: "monitors.place", Title: "Place the display next to another", Help: "place", When: func() bool { return active() && p.activeCount() > 1 }, Run: p.place},
+		{ID: "monitors.mirror", Title: "Mirror the display on another", Help: "mirror", When: func() bool {
+			return active() && p.activeCount() > 1 && monitor.MirrorInstalled()
+		}, Run: p.mirror},
+		{ID: "monitors.unmirror", Title: "Stop mirroring the display", Help: "unmirror", When: func() bool {
+			o, ok := p.output()
+			return ok && len(p.mirrored(o)) > 0
+		}, Run: p.unmirror},
 		{ID: "monitors.sync", Title: "Toggle adaptive sync", When: active, Run: func() tea.Cmd {
 			o, _ := p.output()
 			return p.do(act("monitors", "Adaptive sync "+onOff(!o.SyncOn())+" on "+o.Name, func() error { return monitor.SetSync(o.Name, !o.SyncOn()) }))
@@ -383,6 +456,13 @@ func (p *Monitors) detailLines() []string {
 	)
 	if o.Workspace != "" {
 		lines = append(lines, kv("Workspace", o.Workspace))
+	}
+	for _, m := range p.mirrored(o) {
+		if m.Target == o.Name {
+			lines = append(lines, kv("Mirroring", m.Source))
+		} else {
+			lines = append(lines, kv("Mirrored on", m.Target))
+		}
 	}
 	if pv := layoutPreview(p.d.outs, o.Name, 36, 8); pv != nil {
 		lines = append(lines, blank())
