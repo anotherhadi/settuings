@@ -494,6 +494,7 @@ func (p *Monitors) View(w, h int) string {
 	if p.on {
 		f.Right = "working…"
 	}
+	f.Loading = p.Busy()
 	return p.list.Render(w, h, f)
 }
 
@@ -503,3 +504,6 @@ func (p *Monitors) Mouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	return nil
 }
+
+// Busy reports an in-flight refresh or action.
+func (p *Monitors) Busy() bool { return p.busy || p.on }

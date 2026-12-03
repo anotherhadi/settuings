@@ -31,6 +31,7 @@ type Model struct {
 	names []string
 	cur   int
 
+	spinning   bool
 	w, h       int
 	toastRects []toastRect
 	tabRects   []tabRect
@@ -123,7 +124,17 @@ func (m *Model) setPage(i int) tea.Cmd {
 	return m.page().Refresh(false)
 }
 
-func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) { return m, m.update(msg) }
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := m.update(msg)
+	if _, ok := msg.(pages.SpinMsg); ok {
+		m.spinning = m.page().Busy()
+	}
+	if !m.spinning && m.page().Busy() {
+		m.spinning = true
+		cmd = tea.Batch(cmd, pages.SpinTick())
+	}
+	return m, cmd
+}
 
 func (m *Model) update(msg tea.Msg) tea.Cmd {
 	if m.overlays.Handle(msg) {
@@ -147,6 +158,11 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.mouse(msg)
 	case tickMsg:
 		return tea.Batch(m.page().Refresh(false), m.tick())
+	case pages.SpinMsg:
+		if m.page().Busy() {
+			return pages.SpinTick()
+		}
+		return nil
 	case pages.DoneMsg:
 		return m.done(msg)
 	case pages.CloseIfTop:

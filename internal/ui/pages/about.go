@@ -147,3 +147,6 @@ func (p *About) View(w, h int) string {
 	body := lipgloss.NewStyle().PaddingLeft(pad).Render(p.v.View())
 	return draw.Frame(draw.Fit(body, iw, ih), w, h, o)
 }
+
+// Busy reports an in-flight refresh.
+func (p *About) Busy() bool { return p.busy }

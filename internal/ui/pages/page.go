@@ -13,6 +13,7 @@ type Page interface {
 	Label() string
 	Init() tea.Cmd
 	Refresh(manual bool) tea.Cmd
+	Busy() bool
 	Update(msg tea.Msg) tea.Cmd
 	Commands() []commands.Command
 	View(w, h int) string

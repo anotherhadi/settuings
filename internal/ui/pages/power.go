@@ -200,6 +200,7 @@ func (p *Power) View(w, h int) string {
 	if p.on {
 		f.Right = "working…"
 	}
+	f.Loading = p.Busy()
 	return p.list.Render(w, h, f)
 }
 
@@ -216,3 +217,6 @@ func batteries() bool {
 	b, _ := power.ReadBatteries()
 	return len(b) > 0
 }
+
+// Busy reports an in-flight refresh or action.
+func (p *Power) Busy() bool { return p.busy || p.on }

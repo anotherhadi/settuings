@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,6 +29,7 @@ type Item struct {
 type Frame struct {
 	Title       string
 	Right       string
+	Loading     bool
 	DetailTitle string
 	Detail      []string
 	Empty       string
@@ -40,6 +42,7 @@ type List struct {
 	l       list.Model
 	rows    geom.Rect
 	detail  bool
+	spin    string // loader frame drawn left of header badges while loading
 }
 
 func (p *List) seek(i, dir int) int {
@@ -239,10 +242,14 @@ func (p *List) row(it Item, w int) string {
 			st = theme.Subtle().Style()
 		}
 		if it.Badge != "" {
-			bw := ansi.StringWidth(it.Badge)
+			badge := it.Badge
+			if p.spin != "" {
+				badge = p.spin + " " + badge
+			}
+			bw := ansi.StringWidth(badge)
 			label := ansi.Truncate(it.Label, max(w-bw-3, 0), "…")
 			gap := max(w-1-ansi.StringWidth(label)-bw-1, 0)
-			return " " + st.Render(label) + strings.Repeat(" ", gap) + it.Badge + " "
+			return " " + st.Render(label) + strings.Repeat(" ", gap) + badge + " "
 		}
 		return " " + st.Render(ansi.Truncate(it.Label, max(w-2, 0), "…"))
 	}
@@ -270,6 +277,14 @@ func (p *List) row(it Item, w int) string {
 
 func (p *List) Render(w, h int, f Frame) string {
 	body := geom.Rect{W: w, H: h}
+	p.spin = ""
+	if f.Loading {
+		if slices.ContainsFunc(p.items, func(it Item) bool { return it.Header && it.Badge != "" }) {
+			p.spin = spinner()
+		} else {
+			f.Right = strings.TrimSpace(spinner() + " " + f.Right)
+		}
+	}
 	listR, detR := body, geom.Rect{}
 	switch {
 	case len(f.Detail) == 0:

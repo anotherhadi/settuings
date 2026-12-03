@@ -183,6 +183,7 @@ func (p *Inputs) View(w, h int) string {
 		f.Right = "until sway reloads"
 		f.Detail = p.detailLines()
 	}
+	f.Loading = p.Busy()
 	return p.list.Render(w, h, f)
 }
 
@@ -192,3 +193,6 @@ func (p *Inputs) Mouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	return nil
 }
+
+// Busy reports an in-flight refresh.
+func (p *Inputs) Busy() bool { return p.busy }
